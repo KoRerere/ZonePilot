@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>com.clockmaster.mac.login</string>
+    <key>BundleProgram</key><string>Contents/MacOS/ZonePilot</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>ZonePilot</string>
+        <string>--clock-master-login</string>
+    </array>
+    <key>LimitLoadToSessionType</key><string>Aqua</string>
+    <key>RunAtLoad</key><true/>
+</dict>
+</plist>
