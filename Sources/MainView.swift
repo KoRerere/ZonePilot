@@ -132,32 +132,39 @@ struct DashboardView: View {
             VStack(spacing: 0) {
                 pageHeader(.timeZone)
 
-                VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 16) {
                     if let message = model.message {
                         messageView(message)
                             .padding(14)
                             .modifier(DashboardGroup())
                     }
 
-                    VStack(spacing: 0) {
-                        clockSetting("设定时区", zone: model.settings.timeZone, clockSize: 34)
-                            .padding(.vertical, 6)
-                        Divider()
-                        HStack {
-                            Label("应用启动时区", systemImage: "clock.arrow.circlepath")
-                                .font(.callout)
-                            Spacer()
-                            Button("更改时区…") { showsTimeZonePicker = true }
-                                .disabled(!model.canEdit)
+                    VStack(alignment: .leading, spacing: 7) {
+                        settingsSectionTitle("设定时区")
+                        VStack(spacing: 0) {
+                            TimeZoneReadout(zone: model.settings.timeZone, clockSize: 34, clockDesign: .default)
+                                .padding(.vertical, 14)
+                            Divider()
+                            HStack {
+                                Label("应用启动时区", systemImage: "clock.arrow.circlepath")
+                                    .font(.callout)
+                                Spacer()
+                                Button("更改时区…") { showsTimeZonePicker = true }
+                                    .disabled(!model.canEdit)
+                            }
+                            .frame(minHeight: 46)
                         }
-                        .frame(minHeight: 46)
-                    }
-                    .padding(.horizontal, 16)
-                    .modifier(DashboardGroup(tint: .blue))
-
-                    clockSetting("电脑默认时区", zone: .autoupdatingCurrent, clockSize: 22)
                         .padding(.horizontal, 16)
-                        .modifier(DashboardGroup())
+                        .modifier(DashboardGroup(tint: .blue))
+                    }
+
+                    VStack(alignment: .leading, spacing: 7) {
+                        settingsSectionTitle("电脑默认时区")
+                        TimeZoneReadout(zone: .autoupdatingCurrent, clockSize: 22, clockDesign: .default)
+                            .padding(.vertical, 14)
+                            .padding(.horizontal, 16)
+                            .modifier(DashboardGroup())
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
@@ -165,16 +172,6 @@ struct DashboardView: View {
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
         }
-    }
-
-    private func clockSetting(_ title: String, zone: TimeZone, clockSize: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-            TimeZoneReadout(zone: zone, clockSize: clockSize, clockDesign: .default)
-        }
-        .padding(.vertical, 12)
     }
 
     private var appsPage: some View {
