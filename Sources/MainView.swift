@@ -76,36 +76,21 @@ struct DashboardView: View {
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 32, height: 32)
-                    .accessibilityHidden(true)
-                Text("ZonePilot")
-                    .font(.system(size: 16, weight: .semibold))
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 16)
-            // Keep the sidebar brand below the native window controls.
-            .padding(.top, 46)
-            .accessibilityAddTraits(.isHeader)
-
-            List(selection: $section) {
-                ForEach(DashboardSection.allCases, id: \.self) { item in
-                    Label {
-                        Text(item.title)
-                    } icon: {
-                        sectionIcon(item, size: 22)
-                    }
-                    .padding(.vertical, 2)
-                    .tag(item)
+        List(selection: $section) {
+            ForEach(DashboardSection.allCases, id: \.self) { item in
+                Label {
+                    Text(item.title)
+                } icon: {
+                    sectionIcon(item, size: 22)
                 }
+                .padding(.vertical, 2)
+                .tag(item)
             }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
         }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        // Keep the sidebar items below the native window controls.
+        .padding(.top, 38)
     }
 
     private func sectionIcon(_ section: DashboardSection, size: CGFloat) -> some View {
