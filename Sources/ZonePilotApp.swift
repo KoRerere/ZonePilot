@@ -232,6 +232,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.contentMinSize = NSSize(width: DashboardView.minimumWidth, height: DashboardView.minimumHeight)
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: DashboardView(

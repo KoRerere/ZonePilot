@@ -51,14 +51,19 @@ struct DashboardView: View {
             sidebar
                 .frame(width: 192)
                 .frame(maxHeight: .infinity)
-                .background(DashboardSidebarBackground())
+                .background(VisualEffectBackground(material: .sidebar))
 
             Divider()
 
             content
                 .padding(.top, 14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: .controlBackgroundColor))
+                .background {
+                    ZStack {
+                        VisualEffectBackground(material: .popover)
+                        Color(nsColor: .controlBackgroundColor).opacity(0.28)
+                    }
+                }
         }
         .frame(minWidth: Self.minimumWidth, minHeight: Self.minimumHeight)
         .ignoresSafeArea(.container, edges: .top)
@@ -496,15 +501,22 @@ struct DashboardGroup: ViewModifier {
     }
 }
 
-private struct DashboardSidebarBackground: NSViewRepresentable {
+private struct VisualEffectBackground: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
-        view.material = .sidebar
+        view.material = material
         view.blendingMode = .behindWindow
+        view.state = .active
         return view
     }
 
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = material
+        view.blendingMode = .behindWindow
+        view.state = .active
+    }
 }
 
 struct AppBundleIcon: View {
