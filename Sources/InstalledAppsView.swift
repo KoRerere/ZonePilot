@@ -38,10 +38,12 @@ struct InstalledAppsView: View {
                     .foregroundStyle(.secondary)
             } else {
                 let enabledIDs = Set(model.settings.apps.lazy.filter(\.usesConfiguredTimeZone).map(\.bundleIdentifier))
+                let orderedMatches = matches.filter { enabledIDs.contains($0.id) }
+                    + matches.filter { !enabledIDs.contains($0.id) }
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(matches) { application in
-                            if application.id != matches.first?.id {
+                        ForEach(orderedMatches) { application in
+                            if application.id != orderedMatches.first?.id {
                                 Divider().padding(.leading, 38)
                             }
                             appRow(application, enabled: enabledIDs.contains(application.id))
