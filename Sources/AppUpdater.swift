@@ -19,6 +19,8 @@ final class AppUpdater: ObservableObject {
     @Published private(set) var state: State = .idle
 
     private var periodicTimer: Timer?
+    private var initialCheckTask: Task<Void, Never>?
+    private var autoCheckEnabled = true
 
     var currentShortVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
@@ -32,19 +34,30 @@ final class AppUpdater: ObservableObject {
         "v\(currentShortVersion) (\(currentBuildVersion))"
     }
 
-    func startAutomaticChecks() {
-        guard periodicTimer == nil else { return }
+    func setAutoCheckEnabled(_ enabled: Bool) {
+        autoCheckEnabled = enabled
+        if enabled {
+            startAutomaticChecks()
+        } else {
+            stopAutomaticChecks()
+        }
+    }
 
-        // Check silently shortly after launch.
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            await self?.checkForUpdates(userInitiated: false)
+    func startAutomaticChecks() {
+        guard autoCheckEnabled, periodicTimer == nil else { return }
+
+        initialCheckTask?.cancel()
+        initialCheckTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard let self, !Task.isCancelled, self.autoCheckEnabled else { return }
+            await self.checkForUpdates(userInitiated: false)
         }
 
         // Re-check every 12 hours while running.
         let timer = Timer(timeInterval: 12 * 60 * 60, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                await self?.checkForUpdates(userInitiated: false)
+                guard let self, self.autoCheckEnabled else { return }
+                await self.checkForUpdates(userInitiated: false)
             }
         }
         timer.tolerance = 300
@@ -53,6 +66,8 @@ final class AppUpdater: ObservableObject {
     }
 
     func stopAutomaticChecks() {
+        initialCheckTask?.cancel()
+        initialCheckTask = nil
         periodicTimer?.invalidate()
         periodicTimer = nil
     }
@@ -65,7 +80,9 @@ final class AppUpdater: ObservableObject {
             let remote = try await fetchRemoteVersion()
             if isNewer(remoteShort: remote.shortVersion, remoteBuild: remote.buildVersion) {
                 state = .available(version: remote.shortVersion, build: remote.buildVersion)
-                promptForUpdate(version: remote.shortVersion, build: remote.buildVersion)
+                if userInitiated {
+                    promptForUpdate(version: remote.shortVersion, build: remote.buildVersion)
+                }
             } else {
                 state = .upToDate
                 if userInitiated {

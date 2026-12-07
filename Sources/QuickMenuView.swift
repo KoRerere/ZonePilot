@@ -4,6 +4,7 @@ struct QuickMenuView: View {
     static let width: CGFloat = 318
 
     @ObservedObject private var model: ZonePilotModel
+    @ObservedObject private var updater: AppUpdater
     @State private var includedAppIDs: Set<AppRule.ID>
     private let refresh: () -> Void
     private let openDashboard: () -> Void
@@ -13,6 +14,7 @@ struct QuickMenuView: View {
 
     init(
         model: ZonePilotModel,
+        updater: AppUpdater,
         refresh: @escaping () -> Void,
         openDashboard: @escaping () -> Void,
         quit: @escaping () -> Void,
@@ -20,6 +22,7 @@ struct QuickMenuView: View {
         onHeightChange: @escaping (CGFloat) -> Void = { _ in }
     ) {
         self.model = model
+        self.updater = updater
         self.refresh = refresh
         self.openDashboard = openDashboard
         self.quit = quit
@@ -90,7 +93,9 @@ struct QuickMenuView: View {
                 .font(.system(size: 14, weight: .semibold))
                 .lineLimit(1)
 
-            Spacer()
+            updateBadge
+
+            Spacer(minLength: 4)
 
             HStack(spacing: 4) {
                 HeaderIconButton(systemName: "arrow.clockwise", helpText: "刷新") {
@@ -102,6 +107,19 @@ struct QuickMenuView: View {
                 HeaderIconButton(systemName: "gearshape", helpText: "设置", action: openDashboard)
                 HeaderIconButton(systemName: "power", helpText: "退出 ZonePilot", action: quit)
             }
+        }
+    }
+
+    @ViewBuilder private var updateBadge: some View {
+        switch updater.state {
+        case .available(let version, _):
+            UpdatePillButton(title: "更新 \(version)", isInstalling: false) {
+                Task { await updater.installAvailableUpdate() }
+            }
+        case .installing:
+            UpdatePillButton(title: "更新中…", isInstalling: true) {}
+        default:
+            EmptyView()
         }
     }
 
@@ -184,6 +202,43 @@ private struct HeaderIconButton: View {
         .modifier(NoFocusRing())
         .help(helpText)
         .accessibilityLabel(helpText)
+        .onHover { isHovered = $0 }
+    }
+}
+
+private struct UpdatePillButton: View {
+    let title: String
+    let isInstalling: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if isInstalling {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 11.5, weight: .semibold))
+                }
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(Color.accentColor.opacity(isHovered ? 0.24 : 0.16))
+            )
+        }
+        .buttonStyle(.plain)
+        .modifier(NoFocusRing())
+        .disabled(isInstalling)
+        .help(isInstalling ? "正在下载并安装更新…" : "点击立即更新到最新版本")
         .onHover { isHovered = $0 }
     }
 }

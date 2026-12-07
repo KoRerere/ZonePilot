@@ -84,6 +84,12 @@ final class ZonePilotModel: ObservableObject {
         _ = save(updated)
     }
 
+    func setAutoCheckUpdates(_ enabled: Bool) {
+        var updated = settings
+        updated.autoCheckUpdates = enabled
+        _ = save(updated)
+    }
+
     func refreshLoginStatus() {
         loginStatus = LoginService.service.status
         loginReport = files.readReport()

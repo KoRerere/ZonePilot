@@ -53,7 +53,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.item = item
         observeStatusClock()
         model.startMonitoringLaunches()
-        updater.startAutomaticChecks()
+        updater.setAutoCheckEnabled(model.settings.autoCheckUpdates)
 
         quickPopover.behavior = .transient
 
@@ -100,6 +100,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsObservation = model.$settings.sink { [weak self] settings in
             self?.statusTimeZone = settings.timeZone
             self?.updateStatusClock()
+            self?.updater.setAutoCheckEnabled(settings.autoCheckUpdates)
         }
 
         let minute = floor(Date().timeIntervalSince1970 / 60)
@@ -197,9 +198,13 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let button = item?.button else { return }
         let view = QuickMenuView(
             model: model,
+            updater: updater,
             refresh: { [weak self] in
                 self?.model.reload()
                 self?.updateStatusClock()
+                Task { @MainActor [weak self] in
+                    await self?.updater.checkForUpdates(userInitiated: false)
+                }
             },
             openDashboard: { [weak self] in self?.showDashboard() },
             quit: { NSApp.terminate(nil) },

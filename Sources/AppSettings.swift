@@ -65,6 +65,7 @@ struct Settings: Codable {
     var apps: [AppRule] = []
     var showClockMasterAtLogin = false
     var autoRelaunchEnabled = true
+    var autoCheckUpdates = true
     var skipLoginSession: String?
     var timeZoneID = TimeZone.current.identifier
 
@@ -81,6 +82,7 @@ extension Settings {
         apps = try values.decode([AppRule].self, forKey: .apps)
         showClockMasterAtLogin = try values.decode(Bool.self, forKey: .showClockMasterAtLogin)
         autoRelaunchEnabled = try values.decodeIfPresent(Bool.self, forKey: .autoRelaunchEnabled) ?? true
+        autoCheckUpdates = try values.decodeIfPresent(Bool.self, forKey: .autoCheckUpdates) ?? true
         skipLoginSession = try values.decodeIfPresent(String.self, forKey: .skipLoginSession)
 
         if let savedZone = try values.decodeIfPresent(String.self, forKey: .timeZoneID) {

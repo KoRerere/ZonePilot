@@ -347,20 +347,37 @@ struct DashboardView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 7) {
-                        settingsSectionTitle("版本与更新")
+                        settingsSectionTitle("更新")
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("ZonePilot \(updater.versionDisplay)")
-                                        .font(.body)
-                                    Text(updateStatusText)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
+                                Text("版本")
+                                    .font(.body)
                                 Spacer(minLength: 12)
+                                Text(updater.currentShortVersion)
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
                                 updateActionButton
                             }
-                            .frame(minHeight: 50)
+                            .frame(minHeight: 46)
+
+                            Divider()
+
+                            HStack(spacing: 12) {
+                                Text("自动检查更新")
+                                    .font(.body)
+                                Spacer(minLength: 0)
+                                Toggle("自动检查更新", isOn: Binding(
+                                    get: { model.settings.autoCheckUpdates },
+                                    set: { model.setAutoCheckUpdates($0) }
+                                ))
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .controlSize(.small)
+                                .fixedSize()
+                                .disabled(!model.canEdit)
+                            }
+                            .frame(minHeight: 46)
                         }
                         .padding(.horizontal, 16)
                         .modifier(DashboardGroup())
@@ -406,33 +423,28 @@ struct DashboardView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var updateStatusText: String {
-        switch updater.state {
-        case .idle:
-            return "启动时会自动检查 GitHub 仓库的新版本"
-        case .checking:
-            return "正在检查更新…"
-        case .upToDate:
-            return "当前已是最新版本"
-        case .available(let version, let build):
-            return "发现新版本 v\(version) (\(build))"
-        case .installing:
-            return "正在下载并安装更新，完成后将自动重启…"
-        case .failed(let message):
-            return "更新异常：\(message)"
-        }
-    }
-
     @ViewBuilder private var updateActionButton: some View {
         switch updater.state {
-        case .checking, .installing:
-            ProgressView()
-                .controlSize(.small)
-        case .available:
-            Button("立即更新") {
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("检查中…")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        case .installing:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("更新中…")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        case .available(let version, _):
+            Button("更新到 \(version)") {
                 Task { await updater.installAvailableUpdate() }
             }
-            .buttonStyle(.borderedProminent)
         default:
             Button("检查更新") {
                 Task { await updater.checkForUpdates(userInitiated: true) }
