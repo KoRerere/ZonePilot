@@ -26,6 +26,7 @@ struct ZonePilotEntry {
 @MainActor
 final class MenuBarController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model = ZonePilotModel()
+    private let updater = AppUpdater()
     private let quickPopover = NSPopover()
     private let showOnLaunch: Bool
     private var item: NSStatusItem?
@@ -52,6 +53,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.item = item
         observeStatusClock()
         model.startMonitoringLaunches()
+        updater.startAutomaticChecks()
 
         quickPopover.behavior = .transient
 
@@ -72,6 +74,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         minuteTimer?.invalidate()
         model.stopMonitoringLaunches()
+        updater.stopAutomaticChecks()
     }
 
     private func menuBarHourglass() -> NSImage? {
@@ -144,6 +147,10 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshItem.target = self
         menu.addItem(refreshItem)
 
+        let updateItem = NSMenuItem(title: "检查更新…", action: #selector(checkForUpdatesFromMenu), keyEquivalent: "")
+        updateItem.target = self
+        menu.addItem(updateItem)
+
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(title: "退出 ZonePilot", action: #selector(quitFromMenu), keyEquivalent: "q")
@@ -166,6 +173,12 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func refreshFromMenu() {
         model.reload()
         updateStatusClock()
+    }
+
+    @objc private func checkForUpdatesFromMenu() {
+        Task { @MainActor [weak self] in
+            await self?.updater.checkForUpdates(userInitiated: true)
+        }
     }
 
     @objc private func quitFromMenu() {
@@ -223,6 +236,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: DashboardView(
             model: model,
+            updater: updater,
             quit: { NSApp.terminate(nil) }
         ))
         window.setContentSize(size)

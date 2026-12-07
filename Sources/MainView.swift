@@ -8,6 +8,7 @@ struct DashboardView: View {
     static let minimumHeight: CGFloat = 390
 
     @ObservedObject var model: ZonePilotModel
+    @ObservedObject var updater: AppUpdater
     let quit: () -> Void
 
     @State private var section: DashboardSection? = .timeZone
@@ -337,6 +338,26 @@ struct DashboardView: View {
                         .modifier(DashboardGroup())
                     }
 
+                    VStack(alignment: .leading, spacing: 7) {
+                        settingsSectionTitle("版本与更新")
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("ZonePilot \(updater.versionDisplay)")
+                                        .font(.body)
+                                    Text(updateStatusText)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 12)
+                                updateActionButton
+                            }
+                            .frame(minHeight: 50)
+                        }
+                        .padding(.horizontal, 16)
+                        .modifier(DashboardGroup())
+                    }
+
                     if let report = model.loginReport, !report.messages.isEmpty {
                         VStack(alignment: .leading, spacing: 7) {
                             settingsSectionTitle("上次自启结果")
@@ -375,6 +396,40 @@ struct DashboardView: View {
             .font(.headline)
             .padding(.leading, 2)
             .accessibilityAddTraits(.isHeader)
+    }
+
+    private var updateStatusText: String {
+        switch updater.state {
+        case .idle:
+            return "启动时会自动检查 GitHub 仓库的新版本"
+        case .checking:
+            return "正在检查更新…"
+        case .upToDate:
+            return "当前已是最新版本"
+        case .available(let version, let build):
+            return "发现新版本 v\(version) (\(build))"
+        case .installing:
+            return "正在下载并安装更新，完成后将自动重启…"
+        case .failed(let message):
+            return "更新异常：\(message)"
+        }
+    }
+
+    @ViewBuilder private var updateActionButton: some View {
+        switch updater.state {
+        case .checking, .installing:
+            ProgressView()
+                .controlSize(.small)
+        case .available:
+            Button("立即更新") {
+                Task { await updater.installAvailableUpdate() }
+            }
+            .buttonStyle(.borderedProminent)
+        default:
+            Button("检查更新") {
+                Task { await updater.checkForUpdates(userInitiated: true) }
+            }
+        }
     }
 
     @ViewBuilder private var loginNotice: some View {
