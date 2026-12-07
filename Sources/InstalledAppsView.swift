@@ -59,13 +59,36 @@ struct InstalledAppsView: View {
     }
 
     private func appRow(_ application: InstalledApplication, enabled: Bool) -> some View {
-        HStack(spacing: 10) {
+        let isRestarting = model.restartingBundleIDs.contains(application.id)
+        let enabledRule = enabled ? model.settings.apps.first { $0.bundleIdentifier == application.id } : nil
+        return HStack(spacing: 10) {
             AppBundleIcon(url: application.url, size: 28)
             Text(application.name)
                 .font(.body)
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 12)
+            if let rule = enabledRule {
+                if isRestarting {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 24, height: 24)
+                } else {
+                    Button {
+                        Task { _ = await model.restartApp(rule) }
+                    } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .help("按设定时区重启「\(application.name)」")
+                    .accessibilityLabel("按设定时区重启「\(application.name)」")
+                    .disabled(!model.canEdit)
+                }
+            }
             Toggle("「\(application.name)」使用设定时区", isOn: Binding(
                 get: { enabled },
                 set: { model.setAppUseConfiguredTimeZone($0, for: application) }

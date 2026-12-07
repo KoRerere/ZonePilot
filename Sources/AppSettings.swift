@@ -10,6 +10,11 @@ struct AppRule: Codable, Identifiable {
     var opensAtLogin: Bool
     var usesConfiguredTimeZone = true
 
+    var allowsAutomaticRelaunch: Bool {
+        // Let WeCom finish its own startup without ZonePilot sending it a quit request.
+        bundleIdentifier != "com.tencent.WeWorkMac"
+    }
+
     init(application: InstalledApplication) {
         id = UUID()
         name = application.name
@@ -227,9 +232,21 @@ enum AppLauncher {
         return .opened
     }
 
-    static func terminateAndLaunch(_ rule: AppRule, configuredTimeZone: TimeZone, activate: Bool) async throws -> Bool {
+    static func terminateAndLaunch(
+        _ rule: AppRule,
+        configuredTimeZone: TimeZone,
+        activate: Bool,
+        automaticallyReplacing expectedProcess: NSRunningApplication? = nil
+    ) async throws -> Bool {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: rule.bundleIdentifier)
             .filter { !$0.isTerminated }
+
+        if let expectedProcess {
+            guard rule.allowsAutomaticRelaunch,
+                  !expectedProcess.isTerminated,
+                  running.count == 1,
+                  running.first?.processIdentifier == expectedProcess.processIdentifier else { return false }
+        }
 
         for app in running {
             app.terminate()

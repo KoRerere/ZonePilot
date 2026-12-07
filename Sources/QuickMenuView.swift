@@ -110,7 +110,8 @@ struct QuickMenuView: View {
     }
 
     private func appRow(_ rule: AppRule) -> some View {
-        HStack(spacing: 8) {
+        let isRestarting = model.restartingBundleIDs.contains(rule.bundleIdentifier)
+        return HStack(spacing: 8) {
             AppBundleIcon(url: rule.resolvedURL())
             VStack(alignment: .leading, spacing: 2) {
                 Text(rule.name).font(.callout).lineLimit(1).truncationMode(.middle)
@@ -121,6 +122,22 @@ struct QuickMenuView: View {
                 }
             }
             Spacer()
+            if rule.usesConfiguredTimeZone {
+                if isRestarting {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .frame(width: 22, height: 22)
+                } else {
+                    HeaderIconButton(
+                        systemName: "arrow.triangle.2.circlepath",
+                        helpText: "按设定时区重启「\(rule.name)」"
+                    ) {
+                        Task {
+                            if await model.restartApp(rule) { closeMenu() }
+                        }
+                    }
+                }
+            }
             Toggle("「\(rule.name)」使用设定时区", isOn: Binding(
                 get: { rule.usesConfiguredTimeZone },
                 set: { model.setAppUseConfiguredTimeZone($0, for: rule.id) }
@@ -134,9 +151,9 @@ struct QuickMenuView: View {
         .contentShape(Rectangle())
         .contextMenu {
             if rule.usesConfiguredTimeZone {
-                Button("按设定时区打开") {
+                Button("按设定时区重启 / 打开") {
                     Task {
-                        if await model.openWithConfiguredTimeZone(rule) { closeMenu() }
+                        if await model.restartApp(rule) { closeMenu() }
                     }
                 }
             }

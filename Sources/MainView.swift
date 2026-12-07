@@ -199,7 +199,9 @@ struct DashboardView: View {
 
             InstalledAppsView(model: model)
 
-            Text("已启用的应用启动时会自动按设定时区重新拉起，也可点击右上角「一键重启」立即生效。")
+            Text(model.settings.autoRelaunchEnabled
+                 ? "支持自动接管的应用会按设定时区重启。企业微信可在菜单栏列表中右键手动打开。"
+                 : "可在菜单栏列表中右键按设定时区打开应用，或选择「一键重启」。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 640, alignment: .leading)

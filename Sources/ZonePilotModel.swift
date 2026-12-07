@@ -10,6 +10,7 @@ final class ZonePilotModel: ObservableObject {
     @Published private(set) var loginReport: LoginReport?
     @Published var message: String?
     @Published private(set) var canEdit = true
+    @Published private(set) var restartingBundleIDs: Set<String> = []
 
     private let files: SettingsFiles
     private var launchObserver: NSObjectProtocol?
@@ -167,6 +168,34 @@ final class ZonePilotModel: ObservableObject {
         }
     }
 
+    @discardableResult
+    func restartApp(_ rule: AppRule) async -> Bool {
+        message = nil
+        let bundleID = rule.bundleIdentifier
+        restartingBundleIDs.insert(bundleID)
+        activeAutoRelaunches.insert(bundleID)
+        recentAutoRelaunches[bundleID] = Date()
+        defer {
+            restartingBundleIDs.remove(bundleID)
+            activeAutoRelaunches.remove(bundleID)
+        }
+
+        do {
+            let relaunched = try await AppLauncher.terminateAndLaunch(
+                rule,
+                configuredTimeZone: settings.timeZone,
+                activate: true
+            )
+            if !relaunched {
+                message = "「\(rule.name)」未能自动退出，请先保存并手动退出后重试。"
+            }
+            return relaunched
+        } catch {
+            message = "无法重启「\(rule.name)」。\(error.localizedDescription)"
+            return false
+        }
+    }
+
     func restartApps(_ rules: [AppRule]) async {
         message = nil
         let timeZone = settings.timeZone
@@ -174,9 +203,13 @@ final class ZonePilotModel: ObservableObject {
         let shouldActivate = rules.count == 1
 
         for rule in rules {
+            restartingBundleIDs.insert(rule.bundleIdentifier)
             activeAutoRelaunches.insert(rule.bundleIdentifier)
             recentAutoRelaunches[rule.bundleIdentifier] = Date()
-            defer { activeAutoRelaunches.remove(rule.bundleIdentifier) }
+            defer {
+                restartingBundleIDs.remove(rule.bundleIdentifier)
+                activeAutoRelaunches.remove(rule.bundleIdentifier)
+            }
 
             do {
                 let relaunched = try await AppLauncher.terminateAndLaunch(
@@ -198,13 +231,12 @@ final class ZonePilotModel: ObservableObject {
     }
 
     private func handleAppLaunched(_ app: NSRunningApplication) {
-        guard settings.autoRelaunchEnabled,
-              app.activationPolicy != .prohibited,
+        guard app.activationPolicy != .prohibited,
               let bundleID = app.bundleIdentifier,
               bundleID != Bundle.main.bundleIdentifier,
-              !AppLauncher.isManagedLaunch(app),
+              automaticRelaunchRule(for: bundleID) != nil,
               !activeAutoRelaunches.contains(bundleID),
-              let rule = settings.apps.first(where: { $0.bundleIdentifier == bundleID && $0.usesConfiguredTimeZone })
+              !AppLauncher.isManagedLaunch(app)
         else {
             return
         }
@@ -222,19 +254,31 @@ final class ZonePilotModel: ObservableObject {
 
         activeAutoRelaunches.insert(bundleID)
         recentAutoRelaunches[bundleID] = Date()
-        let timeZone = settings.timeZone
 
         Task { @MainActor [weak self] in
             defer { self?.activeAutoRelaunches.remove(bundleID) }
             // Give the freshly launched process a brief moment so termination succeeds cleanly.
             try? await Task.sleep(nanoseconds: 250_000_000)
-            guard let self, !app.isTerminated else { return }
+            guard let self,
+                  !app.isTerminated,
+                  !AppLauncher.isManagedLaunch(app),
+                  let rule = self.automaticRelaunchRule(for: bundleID) else { return }
             do {
-                _ = try await AppLauncher.terminateAndLaunch(rule, configuredTimeZone: timeZone, activate: true)
+                _ = try await AppLauncher.terminateAndLaunch(
+                    rule,
+                    configuredTimeZone: self.settings.timeZone,
+                    activate: true,
+                    automaticallyReplacing: app
+                )
             } catch {
                 self.message = "自动按设定时区重拉「\(rule.name)」失败。\(error.localizedDescription)"
             }
         }
+    }
+
+    private func automaticRelaunchRule(for bundleID: String) -> AppRule? {
+        guard canEdit, settings.autoRelaunchEnabled else { return nil }
+        return enabledApps.first { $0.bundleIdentifier == bundleID && $0.allowsAutomaticRelaunch }
     }
 
     private func update(_ id: AppRule.ID, change: (inout AppRule) -> Void) {
