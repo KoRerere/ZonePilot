@@ -52,8 +52,11 @@ struct DashboardView: View {
                 .frame(width: 192)
                 .frame(maxHeight: .infinity)
                 .background(VisualEffectBackground(material: .sidebar))
-
-            Divider()
+                .overlay(alignment: .trailing) {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor))
+                        .frame(width: 1)
+                }
 
             content
                 .padding(.top, 14)
