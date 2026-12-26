@@ -388,9 +388,13 @@ final class AppStore: ObservableObject {
     }
 
     func presentUpdateAlert(current: String, release: ReleaseInfo) {
+        let canSelfUpdate = release.downloadURL?.pathExtension.lowercased() == "zip"
         let alert = NSAlert()
         alert.messageText = "发现新版本 v\(release.version)"
-        var message = "当前版本：v\(current)\n最新版本：v\(release.version)\n\n是否前往更新到 v\(release.version) 版本？"
+        var message = "当前版本：v\(current)\n最新版本：v\(release.version)\n\n"
+        message += canSelfUpdate
+            ? "点击下方按钮将直接在应用内下载更新包、自动替换并重启到 v\(release.version)。"
+            : "是否前往 GitHub 下载更新到 v\(release.version) 版本？"
         if !release.notes.isEmpty {
             let preview = release.notes.count > 260
                 ? String(release.notes.prefix(260)) + "…"
@@ -399,11 +403,44 @@ final class AppStore: ObservableObject {
         }
         alert.informativeText = message
         alert.alertStyle = .informational
-        alert.addButton(withTitle: "更新到 v\(release.version)")
+        alert.addButton(withTitle: canSelfUpdate ? "立即更新并重启" : "前往下载 v\(release.version)")
         alert.addButton(withTitle: "稍后再说")
+        if canSelfUpdate {
+            alert.addButton(withTitle: "在浏览器中查看")
+        }
         NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn {
-            NSWorkspace.shared.open(release.downloadURL ?? release.htmlURL)
+
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            if canSelfUpdate {
+                performInAppUpdate(release: release)
+            } else {
+                NSWorkspace.shared.open(release.downloadURL ?? release.htmlURL)
+            }
+        } else if response == .alertThirdButtonReturn {
+            NSWorkspace.shared.open(release.htmlURL)
+        }
+    }
+
+    private func performInAppUpdate(release: ReleaseInfo) {
+        guard !isCheckingUpdate else { return }
+        isCheckingUpdate = true
+        HUDController.shared.show("正在下载 v\(release.version) 更新包…")
+
+        Task {
+            do {
+                try await UpdateService.downloadAndInstall(release: release) { msg in
+                    Task { @MainActor in
+                        HUDController.shared.show(msg)
+                    }
+                }
+                // Give HUD a brief moment, then terminate so the detached updater swaps & relaunches.
+                try? await Task.sleep(nanoseconds: 450_000_000)
+                NSApp.terminate(nil)
+            } catch {
+                self.isCheckingUpdate = false
+                HUDController.shared.show("自动更新失败：\(error.localizedDescription)", isError: true)
+            }
         }
     }
 

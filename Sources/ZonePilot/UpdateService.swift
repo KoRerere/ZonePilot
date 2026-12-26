@@ -18,6 +18,9 @@ enum UpdateError: LocalizedError {
     case invalidRepo(String)
     case networkFailed(String)
     case invalidResponse
+    case downloadFailed(String)
+    case extractFailed(String)
+    case appBundleNotFound
 
     var errorDescription: String? {
         switch self {
@@ -27,6 +30,12 @@ enum UpdateError: LocalizedError {
             return "网络请求失败：\(detail)"
         case .invalidResponse:
             return "无法解析 GitHub Release 数据（请确认仓库已发布至少一个 Release）"
+        case .downloadFailed(let detail):
+            return "下载更新包失败：\(detail)"
+        case .extractFailed(let detail):
+            return "解压更新包失败：\(detail)"
+        case .appBundleNotFound:
+            return "更新包中未找到有效的 ZonePilot.app"
         }
     }
 }
@@ -137,8 +146,9 @@ enum UpdateService {
 
         if isNewerVersion(latestVersion, than: current) {
             let preferredAsset = decoded.assets?.first(where: {
-                let lower = $0.name.lowercased()
-                return lower.hasSuffix(".dmg") || lower.hasSuffix(".zip")
+                $0.name.lowercased().hasSuffix(".zip")
+            }) ?? decoded.assets?.first(where: {
+                $0.name.lowercased().hasSuffix(".dmg")
             })
             let downloadURL = preferredAsset.flatMap { URL(string: $0.browser_download_url) }
             let release = ReleaseInfo(
@@ -152,5 +162,104 @@ enum UpdateService {
         }
 
         return .upToDate(current: current)
+    }
+
+    /// Downloads the release .zip in-app, extracts the new .app, and launches a detached helper
+    /// that waits for this process to exit, swaps the app bundle in place, and relaunches it.
+    static func downloadAndInstall(
+        release: ReleaseInfo,
+        onProgress: @escaping @Sendable (String) -> Void
+    ) async throws {
+        guard let downloadURL = release.downloadURL,
+              downloadURL.pathExtension.lowercased() == "zip" else {
+            throw UpdateError.downloadFailed("当前 Release 未附带 .zip 自动更新包")
+        }
+
+        onProgress("正在下载 v\(release.version) 更新包…")
+
+        var request = URLRequest(url: downloadURL, timeoutInterval: 60)
+        request.setValue("ZonePilot/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+
+        let tempFileURL: URL
+        let response: URLResponse
+        do {
+            (tempFileURL, response) = try await URLSession.shared.download(for: request)
+        } catch {
+            throw UpdateError.downloadFailed(error.localizedDescription)
+        }
+
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw UpdateError.downloadFailed("HTTP \(http.statusCode)")
+        }
+
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("ZonePilotUpdate-\(UUID().uuidString)", isDirectory: true)
+        let zipPath = workDir.appendingPathComponent("update.zip")
+        let extractDir = workDir.appendingPathComponent("extracted", isDirectory: true)
+
+        try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
+        try fm.moveItem(at: tempFileURL, to: zipPath)
+
+        onProgress("正在解压并准备安装 v\(release.version)…")
+        let ditto = Process()
+        ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        ditto.arguments = ["-x", "-k", zipPath.path, extractDir.path]
+        let errPipe = Pipe()
+        ditto.standardError = errPipe
+        try ditto.run()
+        ditto.waitUntilExit()
+
+        guard ditto.terminationStatus == 0 else {
+            let errText = String(data: errPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            throw UpdateError.extractFailed(errText.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+
+        // Locate extracted ZonePilot.app
+        let extractedItems = (try? fm.contentsOfDirectory(at: extractDir, includingPropertiesForKeys: nil)) ?? []
+        guard let newAppURL = extractedItems.first(where: { $0.pathExtension.lowercased() == "app" }),
+              fm.fileExists(atPath: newAppURL.appendingPathComponent("Contents/MacOS/ZonePilot").path) else {
+            throw UpdateError.appBundleNotFound
+        }
+
+        let targetAppPath = Bundle.main.bundlePath
+        let currentPID = ProcessInfo.processInfo.processIdentifier
+
+        // Detached shell script: wait for current PID -> replace bundle -> clear quarantine -> relaunch -> cleanup
+        let script = """
+        OLD_PID="$1"
+        NEW_APP="$2"
+        TARGET_APP="$3"
+        WORK_DIR="$4"
+
+        for _ in $(seq 1 50); do
+          kill -0 "$OLD_PID" 2>/dev/null || break
+          sleep 0.2
+        done
+
+        BACKUP_APP="${TARGET_APP}.old.$$"
+        if mv "$TARGET_APP" "$BACKUP_APP" 2>/dev/null; then
+          if mv "$NEW_APP" "$TARGET_APP" 2>/dev/null; then
+            rm -rf "$BACKUP_APP"
+          else
+            mv "$BACKUP_APP" "$TARGET_APP" 2>/dev/null || true
+          fi
+        else
+          rm -rf "$TARGET_APP" && mv "$NEW_APP" "$TARGET_APP"
+        fi
+
+        xattr -cr "$TARGET_APP" 2>/dev/null || true
+        /usr/bin/open -n "$TARGET_APP"
+        rm -rf "$WORK_DIR"
+        """
+
+        onProgress("正在安装 v\(release.version) 并自动重启…")
+
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        helper.arguments = ["-c", script, "zonepilot-updater", "\(currentPID)", newAppURL.path, targetAppPath, workDir.path]
+        helper.standardInput = FileHandle.nullDevice
+        helper.standardOutput = FileHandle.nullDevice
+        helper.standardError = FileHandle.nullDevice
+        try helper.run()
     }
 }
