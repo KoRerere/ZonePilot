@@ -67,12 +67,12 @@ struct ZonePilotApp: App {
 
 struct MenuBarPopoverView: View {
     @ObservedObject var store: AppStore
-    @State private var showDefaultTzPicker: Bool = false
     @State private var hoveredId: String? = nil
     @Namespace private var hoverNamespace
 
     private func closeMenuBarWindow() {
         hoveredId = nil
+        SubmenuPanelController.shared.hide()
         NSApp.keyWindow?.close()
     }
 
@@ -157,17 +157,7 @@ struct MenuBarPopoverView: View {
                 trailingText: store.defaultTimeZone.map { "\(TimeZoneHelper.flag(for: $0)) \(TimeZoneHelper.cityName($0))" } ?? "跟随系统",
                 chevronRotated: false
             ) {
-                showDefaultTzPicker.toggle()
-            }
-            .popover(isPresented: $showDefaultTzPicker, arrowEdge: .leading) {
-                DefaultTimeZoneSubmenuView(
-                    store: store,
-                    sysTz: sysTz,
-                    onSelect: { tz in
-                        store.setDefaultTimeZone(tz)
-                        showDefaultTzPicker = false
-                    }
-                )
+                SubmenuPanelController.shared.toggle(anchorWindow: NSApp.keyWindow, store: store)
             }
 
             MenuActionRow(
@@ -243,7 +233,7 @@ struct MenuBarPopoverView: View {
         .frame(width: 368)
         .onDisappear {
             hoveredId = nil
-            showDefaultTzPicker = false
+            SubmenuPanelController.shared.hide()
         }
     }
 
@@ -283,6 +273,91 @@ struct MenuBarPopoverView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
         }
+    }
+}
+
+@MainActor
+final class SubmenuPanelController: NSObject, NSWindowDelegate {
+    static let shared = SubmenuPanelController()
+
+    private var panel: FloatingLauncherPanel?
+
+    private override init() {
+        super.init()
+    }
+
+    func toggle(anchorWindow: NSWindow?, store: AppStore) {
+        if let panel, panel.isVisible {
+            hide()
+            return
+        }
+        show(anchorWindow: anchorWindow, store: store)
+    }
+
+    func show(anchorWindow: NSWindow?, store: AppStore) {
+        let sysTz = TimeZoneHelper.systemTimeZone()
+        let contentView = ZStack {
+            VisualEffectBackground(material: .popover, blendingMode: .behindWindow)
+            DefaultTimeZoneSubmenuView(
+                store: store,
+                sysTz: sysTz,
+                onSelect: { [weak self] tz in
+                    store.setDefaultTimeZone(tz)
+                    self?.hide()
+                }
+            )
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+        )
+
+        let hosting = NSHostingController(rootView: contentView)
+        let fittingSize = hosting.view.fittingSize
+
+        let targetPanel: FloatingLauncherPanel
+        if let existing = panel {
+            targetPanel = existing
+            targetPanel.contentViewController = hosting
+        } else {
+            targetPanel = FloatingLauncherPanel(
+                contentRect: NSRect(origin: .zero, size: fittingSize),
+                styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
+            targetPanel.isOpaque = false
+            targetPanel.backgroundColor = .clear
+            targetPanel.hasShadow = true
+            targetPanel.level = .popUpMenu
+            targetPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            targetPanel.delegate = self
+            targetPanel.contentViewController = hosting
+            self.panel = targetPanel
+        }
+
+        targetPanel.setContentSize(fittingSize)
+
+        if let anchor = anchorWindow {
+            let anchorFrame = anchor.frame
+            let x = anchorFrame.minX - fittingSize.width - 8
+            let y = anchorFrame.midY - fittingSize.height / 2
+            targetPanel.setFrameOrigin(NSPoint(x: max(12, x), y: max(20, y)))
+        } else if let screen = NSScreen.main ?? NSScreen.screens.first {
+            let f = screen.visibleFrame
+            targetPanel.setFrameOrigin(NSPoint(x: f.maxX - fittingSize.width - 390, y: f.maxY - fittingSize.height - 80))
+        }
+
+        targetPanel.orderFrontRegardless()
+    }
+
+    func hide() {
+        panel?.orderOut(nil)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        hide()
     }
 }
 
