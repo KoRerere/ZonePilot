@@ -5,8 +5,107 @@ struct AppItem: Identifiable, Hashable {
     let path: String
     let name: String
     let bundleId: String?
+    let searchCompactName: String
+    let searchPinyin: String
+    let searchPinyinInitials: String
 
     var id: String { path }
+}
+
+enum SearchMatcher {
+    static func compact(_ text: String) -> String {
+        text.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    static func pinyinInfo(_ text: String) -> (full: String, initials: String) {
+        let mutable = NSMutableString(string: text) as CFMutableString
+        CFStringTransform(mutable, nil, kCFStringTransformToLatin, false)
+        CFStringTransform(mutable, nil, kCFStringTransformStripDiacritics, false)
+        let latin = (mutable as String).lowercased()
+        let words = latin.split { !$0.isLetter && !$0.isNumber }
+        let full = words.joined()
+        let initials = String(words.compactMap { $0.first })
+        return (full, initials)
+    }
+
+    /// Returns a match score (higher is better), or nil if not matched.
+    static func matchScore(query: String, candidates: [String]) -> Int? {
+        let raw = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let compactQ = compact(raw)
+        guard !compactQ.isEmpty else { return 0 }
+
+        var bestScore: Int? = nil
+        for candidate in candidates where !candidate.isEmpty {
+            if candidate == compactQ {
+                bestScore = max(bestScore ?? 0, 100)
+            } else if candidate.hasPrefix(compactQ) {
+                bestScore = max(bestScore ?? 0, 80)
+            } else if candidate.contains(compactQ) {
+                bestScore = max(bestScore ?? 0, 60)
+            } else if isSubsequence(compactQ, in: candidate) {
+                bestScore = max(bestScore ?? 0, 35)
+            } else if compactQ.count >= 4, hasFuzzyTypoMatch(compactQ, in: candidate) {
+                bestScore = max(bestScore ?? 0, 20)
+            }
+        }
+        return bestScore
+    }
+
+    static func isSubsequence(_ needle: String, in haystack: String) -> Bool {
+        var nIdx = needle.startIndex
+        var hIdx = haystack.startIndex
+        while nIdx < needle.endIndex && hIdx < haystack.endIndex {
+            if needle[nIdx] == haystack[hIdx] {
+                nIdx = needle.index(after: nIdx)
+            }
+            hIdx = haystack.index(after: hIdx)
+        }
+        return nIdx == needle.endIndex
+    }
+
+    /// Checks whether `needle` matches a prefix/window of `haystack` within edit distance 1 (handles single typos).
+    private static func hasFuzzyTypoMatch(_ needle: String, in haystack: String) -> Bool {
+        let nChars = Array(needle)
+        let hChars = Array(haystack)
+        guard hChars.count >= nChars.count - 1 else { return false }
+        let prefixLen = min(hChars.count, nChars.count)
+        if editDistanceAtMostOne(nChars, Array(hChars[0..<prefixLen])) {
+            return true
+        }
+        if hChars.count > nChars.count {
+            let maxStart = min(hChars.count - nChars.count, 16)
+            for start in 1...maxStart {
+                if editDistanceAtMostOne(nChars, Array(hChars[start..<(start + nChars.count)])) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private static func editDistanceAtMostOne(_ a: [Character], _ b: [Character]) -> Bool {
+        let lenDiff = abs(a.count - b.count)
+        if lenDiff > 1 { return false }
+        var i = 0, j = 0, edits = 0
+        while i < a.count && j < b.count {
+            if a[i] == b[j] {
+                i += 1
+                j += 1
+            } else {
+                edits += 1
+                if edits > 1 { return false }
+                if a.count > b.count {
+                    i += 1
+                } else if b.count > a.count {
+                    j += 1
+                } else {
+                    i += 1
+                    j += 1
+                }
+            }
+        }
+        return edits + (a.count - i) + (b.count - j) <= 1
+    }
 }
 
 struct AppRecord: Codable, Equatable {

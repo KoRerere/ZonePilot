@@ -114,16 +114,28 @@ final class AppStore: ObservableObject {
     }
 
     func rankedApps(filteredBy query: String = "") -> (pinned: [AppItem], frequent: [AppItem], rest: [AppItem]) {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let filtered: [AppItem]
+        var scoresByPath: [String: Int] = [:]
+
         if trimmed.isEmpty {
             filtered = apps
         } else {
             filtered = apps.filter { app in
-                if app.name.lowercased().contains(trimmed) { return true }
-                let tz = timeZoneOf(app).lowercased()
-                if tz.contains(trimmed) { return true }
-                if TimeZoneHelper.cityName(tz).lowercased().contains(trimmed) { return true }
+                let tz = timeZoneOf(app)
+                let tzCompact = SearchMatcher.compact(tz)
+                let cityCompact = SearchMatcher.compact(TimeZoneHelper.cityName(tz))
+                let candidates = [
+                    app.searchCompactName,
+                    app.searchPinyin,
+                    app.searchPinyinInitials,
+                    tzCompact,
+                    cityCompact
+                ]
+                if let score = SearchMatcher.matchScore(query: trimmed, candidates: candidates) {
+                    scoresByPath[app.path] = score
+                    return true
+                }
                 return false
             }
         }
@@ -134,9 +146,14 @@ final class AppStore: ObservableObject {
         let unpinned = filtered.filter { !pinnedSet.contains($0.path) }
 
         let opensOf: (AppItem) -> Int = { self.records[$0.path]?.opens ?? 0 }
+        let scoreOf: (AppItem) -> Int = { scoresByPath[$0.path] ?? 0 }
+
         let frequent = unpinned
             .filter { opensOf($0) > 0 }
             .sorted {
+                if !trimmed.isEmpty && scoreOf($0) != scoreOf($1) {
+                    return scoreOf($0) > scoreOf($1)
+                }
                 let a = opensOf($0)
                 let b = opensOf($1)
                 if a != b { return a > b }
@@ -144,7 +161,12 @@ final class AppStore: ObservableObject {
             }
         let rest = unpinned
             .filter { opensOf($0) == 0 }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            .sorted {
+                if !trimmed.isEmpty && scoreOf($0) != scoreOf($1) {
+                    return scoreOf($0) > scoreOf($1)
+                }
+                return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
 
         return (pinned, frequent, rest)
     }
@@ -213,8 +235,21 @@ final class AppStore: ObservableObject {
         if bundleId == selfBundleId { return }
         let displayName = FileManager.default.displayName(atPath: path)
         let cleanName = displayName.hasSuffix(".app") ? String(displayName.dropLast(4)) : displayName
+        let fileBaseName = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+        let combinedForPinyin = cleanName == fileBaseName ? cleanName : "\(cleanName) \(fileBaseName)"
+        let pinyin = SearchMatcher.pinyinInfo(combinedForPinyin)
+        let compactName = SearchMatcher.compact(combinedForPinyin)
         seen.insert(path)
-        results.append(AppItem(path: path, name: cleanName, bundleId: bundleId))
+        results.append(
+            AppItem(
+                path: path,
+                name: cleanName,
+                bundleId: bundleId,
+                searchCompactName: compactName,
+                searchPinyin: pinyin.full,
+                searchPinyinInitials: pinyin.initials
+            )
+        )
     }
 
     func togglePin(_ app: AppItem) {

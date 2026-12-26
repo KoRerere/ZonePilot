@@ -429,6 +429,7 @@ struct HoverRowButton<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         .onHover { hovering in
             withAnimation(.spring(response: 0.22, dampingFraction: 0.80)) {
                 if hovering {

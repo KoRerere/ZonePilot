@@ -51,13 +51,20 @@ final class LauncherViewModel: ObservableObject {
     }
 
     func filteredTimeZones() -> [TimeZoneInfo] {
-        let q = tzQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = tzQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return timeZones }
-        return timeZones.filter {
-            $0.id.lowercased().contains(q)
-                || $0.city.lowercased().contains(q)
-                || $0.offset.lowercased().contains(q)
-        }
+        return timeZones
+            .compactMap { tz -> (TimeZoneInfo, Int)? in
+                let candidates = [
+                    SearchMatcher.compact(tz.id),
+                    SearchMatcher.compact(tz.city),
+                    SearchMatcher.compact(tz.offset)
+                ]
+                guard let score = SearchMatcher.matchScore(query: q, candidates: candidates) else { return nil }
+                return (tz, score)
+            }
+            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.id < $1.0.id }
+            .map { $0.0 }
     }
 
     func ensureValidAppSelection() {
@@ -228,6 +235,7 @@ struct LauncherRootView: View {
                     .frame(width: 24, height: 24)
                 TextField("搜索应用…", text: $viewModel.appQuery)
                     .textFieldStyle(.plain)
+                    .focusEffectDisabled()
                     .font(.system(size: 18, weight: .regular))
                     .focused($isSearchFocused)
                 if !viewModel.appQuery.isEmpty {
@@ -253,6 +261,7 @@ struct LauncherRootView: View {
 
                 TextField("为 \(app.name) 搜索时区（如 Shanghai / Tokyo / GMT+8）…", text: $viewModel.tzQuery)
                     .textFieldStyle(.plain)
+                    .focusEffectDisabled()
                     .font(.system(size: 17, weight: .regular))
                     .focused($isSearchFocused)
 
