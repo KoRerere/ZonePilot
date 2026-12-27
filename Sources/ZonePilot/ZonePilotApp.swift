@@ -57,9 +57,14 @@ struct ZonePilotApp: App {
             MenuBarPopoverView(store: store)
         } label: {
             let displayTz = store.effectiveDefaultTimeZone()
-            Text("\(TimeZoneHelper.flag(for: displayTz)) \(TimeZoneHelper.localTime(displayTz, at: store.now))")
-                .monospacedDigit()
-                .accessibilityLabel("ZonePilot \(displayTz)")
+            (
+                Text(TimeZoneHelper.flag(for: displayTz))
+                    .font(.system(size: 12.5))
+                + Text(" \(TimeZoneHelper.localTime(displayTz, at: store.now))")
+                    .font(.system(size: 13, weight: .medium))
+            )
+            .monospacedDigit()
+            .accessibilityLabel("ZonePilot \(displayTz)")
         }
         .menuBarExtraStyle(.window)
     }
@@ -139,7 +144,7 @@ struct MenuBarPopoverView: View {
                 hoveredId: $hoveredId,
                 namespace: hoverNamespace,
                 icon: .appWindow,
-                iconColor: .accentColor,
+                iconColor: .white,
                 title: "打开 ZonePilot 面板…",
                 trailingText: "⌥Space"
             ) {
@@ -152,7 +157,7 @@ struct MenuBarPopoverView: View {
                 hoveredId: $hoveredId,
                 namespace: hoverNamespace,
                 icon: .globe,
-                iconColor: .blue,
+                iconColor: .white,
                 title: "全局默认时区",
                 trailingText: store.defaultTimeZone.map { "\(TimeZoneHelper.flag(for: $0)) \(TimeZoneHelper.cityName($0))" } ?? "跟随系统",
                 chevronRotated: false
@@ -165,7 +170,7 @@ struct MenuBarPopoverView: View {
                 hoveredId: $hoveredId,
                 namespace: hoverNamespace,
                 icon: .refreshCw,
-                iconColor: .secondary,
+                iconColor: .white,
                 title: "刷新应用列表"
             ) {
                 store.refreshApps()
@@ -177,7 +182,7 @@ struct MenuBarPopoverView: View {
                 hoveredId: $hoveredId,
                 namespace: hoverNamespace,
                 icon: .zap,
-                iconColor: store.launchAtLogin ? .green : .secondary,
+                iconColor: .white,
                 title: "开机自启动",
                 badgeText: store.launchAtLogin ? "已开启" : "已关闭",
                 badgeColor: store.launchAtLogin ? .green : .secondary
@@ -191,7 +196,7 @@ struct MenuBarPopoverView: View {
                     hoveredId: $hoveredId,
                     namespace: hoverNamespace,
                     icon: .arrowDownCircle,
-                    iconColor: .blue,
+                    iconColor: .white,
                     title: "发现新版本 v\(update.version)",
                     badgeText: "立即更新",
                     badgeColor: .blue
@@ -205,7 +210,7 @@ struct MenuBarPopoverView: View {
                     hoveredId: $hoveredId,
                     namespace: hoverNamespace,
                     icon: .arrowDownCircle,
-                    iconColor: .secondary,
+                    iconColor: .white,
                     title: store.isCheckingUpdate ? "正在检查更新…" : "检查更新…",
                     trailingText: "v\(UpdateService.currentVersion)"
                 ) {

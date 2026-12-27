@@ -21,17 +21,19 @@ enum LucideIconName {
     case alertTriangle
 }
 
-/// Crisp vector Lucide icons (24x24 viewBox, MIT licensed) rendered natively in SwiftUI.
+/// Crisp vector Lucide icons (24x24 viewBox, 2px stroke at 24px, MIT licensed) rendered natively in SwiftUI.
 struct LucideIcon: View {
     let name: LucideIconName
     var size: CGFloat = 14
-    var lineWidth: CGFloat = 1.85
+    /// Stroke width defined in Lucide's 24x24 coordinate space (default 2.0px at 24px), scaled proportionally to `size`.
+    var lineWidth: CGFloat = 2.0
 
     var body: some View {
+        let scaledLineWidth = lineWidth * (size / 24.0)
         LucideShape(name: name)
             .stroke(
                 style: StrokeStyle(
-                    lineWidth: lineWidth,
+                    lineWidth: scaledLineWidth,
                     lineCap: .round,
                     lineJoin: .round
                 )
