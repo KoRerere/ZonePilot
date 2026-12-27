@@ -144,7 +144,7 @@ struct MenuBarPopoverView: View {
                 hoveredId: $hoveredId,
                 namespace: hoverNamespace,
                 icon: .appWindow,
-                iconColor: .white,
+                iconColor: .primary,
                 title: "打开 ZonePilot 面板…",
                 trailingText: "⌥Space"
             ) {
@@ -157,7 +157,7 @@ struct MenuBarPopoverView: View {
                 hoveredId: $hoveredId,
                 namespace: hoverNamespace,
                 icon: .globe,
-                iconColor: .white,
+                iconColor: .primary,
                 title: "全局默认时区",
                 trailingText: store.defaultTimeZone.map { "\(TimeZoneHelper.flag(for: $0)) \(TimeZoneHelper.cityName($0))" } ?? "跟随系统",
                 chevronRotated: false
@@ -170,7 +170,7 @@ struct MenuBarPopoverView: View {
                 hoveredId: $hoveredId,
                 namespace: hoverNamespace,
                 icon: .refreshCw,
-                iconColor: .white,
+                iconColor: .primary,
                 title: "刷新应用列表"
             ) {
                 store.refreshApps()
@@ -182,7 +182,7 @@ struct MenuBarPopoverView: View {
                 hoveredId: $hoveredId,
                 namespace: hoverNamespace,
                 icon: .zap,
-                iconColor: .white,
+                iconColor: .primary,
                 title: "开机自启动",
                 badgeText: store.launchAtLogin ? "已开启" : "已关闭",
                 badgeColor: store.launchAtLogin ? .green : .secondary
@@ -196,7 +196,7 @@ struct MenuBarPopoverView: View {
                     hoveredId: $hoveredId,
                     namespace: hoverNamespace,
                     icon: .arrowDownCircle,
-                    iconColor: .white,
+                    iconColor: .primary,
                     title: "发现新版本 v\(update.version)",
                     badgeText: "立即更新",
                     badgeColor: .blue
@@ -210,7 +210,7 @@ struct MenuBarPopoverView: View {
                     hoveredId: $hoveredId,
                     namespace: hoverNamespace,
                     icon: .arrowDownCircle,
-                    iconColor: .white,
+                    iconColor: .primary,
                     title: store.isCheckingUpdate ? "正在检查更新…" : "检查更新…",
                     trailingText: "v\(UpdateService.currentVersion)"
                 ) {
