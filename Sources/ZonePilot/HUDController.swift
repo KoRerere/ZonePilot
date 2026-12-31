@@ -28,8 +28,10 @@ final class HUDController {
             Capsule()
                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
         )
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
-        .padding(12)
+        .shadow(color: .black.opacity(0.14), radius: 10, x: 0, y: 4)
+        .padding(.horizontal, 28)
+        .padding(.top, 22)
+        .padding(.bottom, 32)
 
         let hosting = NSHostingController(rootView: hudView)
         let fittingSize = hosting.view.fittingSize
