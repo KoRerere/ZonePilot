@@ -1,6 +1,12 @@
-# ZonePilot
+<p align="center">
+  <img src="assets/logo.png" width="128" height="128" alt="ZonePilot Logo" />
+</p>
 
-一款轻量的 **macOS 原生独立应用（Swift + SwiftUI）**，支持在不修改系统全局时区的前提下，为任意 macOS 软件单独指定独立时区启动或重启。
+<h1 align="center">ZonePilot</h1>
+
+<p align="center">
+  一款轻量的 <strong>macOS 原生独立应用（Swift + SwiftUI）</strong>，支持在不修改系统全局时区的前提下，为任意 macOS 软件单独指定独立时区启动或重启。
+</p>
 
 ## 主要功能
 
